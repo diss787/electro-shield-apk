@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ElectroShield Designer</title>
+<style>
+  :root {
+    --bg: #0f131a;
+    --panel: #181e29;
+    --card: #222a38;
+    --border: #313d52;
+    --text: #f0f4f8;
+    --muted: #8b9bb4;
+    --accent: #3b82f6;
+    --accent-hover: #2563eb;
+    --danger: #ef4444;
+    --success: #10b981;
+    --slot-w: 36px;
+    --rail-h: 118px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  body {
+    margin: 0; padding: 0;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column; height: 100vh; overflow: hidden;
+  }
+
+  /* Header */
+  header {
+    background: var(--panel); border-bottom: 1px solid var(--border);
+    padding: 8px 12px; display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; z-index: 20;
+  }
+  .brand { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 6px; color: #60a5fa; }
+  .header-actions { display: flex; gap: 6px; align-items: center; }
+  button {
+    background: var(--card); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 600;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+  }
+  button:active { transform: scale(0.96); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.danger { background: rgba(239,68,68,0.15); border-color: var(--danger); color: #fca5a5; }
+  button.active-tool { background: #f59e0b; border-color: #f59e0b; color: #000; }
+
+  /* Tabs */
+  .tabs {
+    display: flex; background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  .tab {
+    flex: 1; text-align: center; padding: 9px 4px; font-size: 12px; font-weight: 600;
+    color: var(--muted); border-bottom: 2px solid transparent; cursor: pointer;
+  }
+  .tab.active { color: #60a5fa; border-bottom-color: #60a5fa; background: rgba(59,130,246,0.08); }
+
+  /* Main Views */
+  .view { display: none; flex: 1; overflow: hidden; flex-direction: column; }
+  .view.active { display: flex; }
+
+  /* Toolbar */
+  .toolbar {
+    background: #141923; padding: 6px 10px; display: flex; gap: 6px;
+    overflow-x: auto; border-bottom: 1px solid var(--border); align-items: center;
+  }
+  .toolbar::-webkit-scrollbar { display: none; }
+  .wire-btn { padding: 5px 9px; font-size: 11px; white-space: nowrap; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+  /* Canvas Area */
+  .canvas-wrap {
+    flex: 1; overflow: auto; padding: 16px; position: relative;
+    background-image: radial-gradient(#263042 1px, transparent 1px);
+    background-size: 16px 16px;
+  }
+  .enclosure {
+    background: #1b222e; border: 3px solid #3c485e; border-radius: 12px;
+    padding: 14px 12px; display: inline-block; min-width: min-content;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.5); position: relative;
+  }
+  .enclosure-header {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 10px; font-size: 11px; color: var(--muted);
+  }
+  #wire-svg {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 15;
+  }
+
+  /* DIN Rail */
+  .din-row { margin-bottom: 18px; position: relative; }
+  .din-row:last-child { margin-bottom: 4px; }
+  .din-label { font-size: 10px; color: var(--muted); margin-bottom: 3px; display: flex; justify-content: space-between; }
+  .din-rail {
+    height: var(--rail-h); position: relative; display: flex;
+    background: linear-gradient(180deg, #2a3342 0%, #2a3342 32%, #64748b 33%, #94a3b8 50%, #475569 67%, #2a3342 68%, #2a3342 100%);
+    border-radius: 4px; border: 1px solid #3b475c;
+  }
+  .slot {
+    width: var(--slot-w); height: 100%; border-right: 1px dashed rgba(255,255,255,0.08);
+    display: flex; align-items: center; justify-content: center; font-size: 9px;
+    color: rgba(255,255,255,0.2); position: relative; flex-shrink: 0;
+  }
+  .slot:last-child { border-right: none; }
+  .slot.highlight { background: rgba(59,130,246,0.28); }
+
+  /* Placed Module */
+  .module {
+    position: absolute; top: 2px; height: calc(var(--rail-h) - 4px);
+    background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%);
+    color: #0f172a; border-radius: 4px; border: 1px solid #94a3b8;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.4); z-index: 10;
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: 3px 2px; cursor: pointer; overflow: hidden;
+  }
+  .module.selected { outline: 2px solid #f59e0b; z-index: 12; }
+  .mod-terminals {
+    display: flex; justify-content: space-around; padding: 0 2px;
+  }
+  .term {
+    width: 11px; height: 11px; border-radius: 50%; background: #334155;
+    border: 2px solid #94a3b8; cursor: crosshair; z-index: 16;
+  }
+  .term.active-term { background: #f59e0b; border-color: #fff; transform: scale(1.25); }
+  .mod-body {
+    flex: 1; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; text-align: center; padding: 1px;
+  }
+  .mod-brand { font-size: 7px; font-weight: 800; color: #2563eb; text-transform: uppercase; letter-spacing: 0.3px; }
+  .mod-rating { font-size: 10px; font-weight: 800; color: #0f172a; line-height: 1.1; }
+  .mod-type { font-size: 8px; color: #475569; font-weight: 600; }
+  .mod-switch {
+    width: 70%; max-width: 28px; height: 14px; background: #1e293b;
+    border-radius: 2px; margin: 2px auto; position: relative;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .mod-switch::after {
+    content: ""; width: 85%; height: 6px; background: #ef4444; border-radius: 1px;
+  }
+  .mod-switch.rcd::after { background: #3b82f6; }
+  .mod-switch.relay { background: #090d16; color: #22c55e; font-size: 8px; font-weight: bold; }
+  .mod-switch.relay::after { display: none; }
+  .mod-tag {
+    background: #fef08a; color: #1e293b; font-size: 8px; font-weight: 700;
+    padding: 1px 2px; border-radius: 2px; width: 100%; text-align: center;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    border-top: 1px solid #cbd5e1;
+  }
+
+  /* Bottom Catalog Drawer */
+  .catalog {
+    background: var(--panel); border-top: 1px solid var(--border);
+    padding: 8px 10px; z-index: 20;
+  }
+  .catalog-hint { font-size: 11px; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; }
+  .catalog-list {
+    display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px;
+  }
+  .catalog-list::-webkit-scrollbar { height: 4px; }
+  .cat-item {
+    background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+    padding: 7px 10px; min-width: 92px; flex-shrink: 0; cursor: pointer;
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .cat-item.picked { border-color: #60a5fa; background: rgba(59,130,246,0.18); }
+  .cat-title { font-size: 12px; font-weight: 700; color: #fff; }
+  .cat-sub { font-size: 10px; color: var(--muted); }
+
+  /* BOM & Stickers Views */
+  .pad-view { padding: 14px; overflow-y: auto; flex: 1; }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+  th, td { border: 1px solid var(--border); padding: 8px; text-align: left; }
+  th { background: var(--card); color: #93c5fd; }
+  .sticker-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: 8px; margin-top: 12px;
+  }
+  .sticker-card {
+    background: #fff; color: #000; border: 2px solid #000; border-radius: 4px;
+    padding: 6px; text-align: center;
+  }
+  .sticker-num { font-size: 10px; font-weight: 700; color: #475569; }
+  .sticker-name { font-size: 13px; font-weight: 800; margin: 3px 0; }
+  .sticker-val { font-size: 11px; background: #e2e8f0; padding: 2px; font-weight: 600; }
+
+  /* Modal */
+  .modal-bg {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.75);
+    display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px;
+  }
+  .modal-bg.open { display: flex; }
+  .modal {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    width: 100%; max-width: 360px; padding: 16px;
+  }
+  .modal h3 { margin: 0 0 12px 0; font-size: 16px; }
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .field input, .field select {
+    width: 100%; padding: 9px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--bg); color: #fff; font-size: 14px;
+  }
+  .modal-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">⚡ ElectroShield</div>
+  <div class="header-actions">
+    <button onclick="openBoardModal()">⚙ Щит</button>
+    <button onclick="loadTemplate()">📋 Шаблон</button>
+    <button class="danger" onclick="clearBoard()">🗑</button>
+  </div>
+</header>
+
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('editor', this)">Сборка щита</div>
+  <div class="tab" onclick="switchTab('bom', this)">Список покупок</div>
+  <div class="tab" onclick="switchTab('stickers', this)">Наклейки</div>
+</div>
+
+<!-- VIEW 1: EDITOR -->
+<div id="view-editor" class="view active">
+  <div class="toolbar">
+    <button id="btn-wire-L" class="wire-btn" onclick="toggleWireMode('#ef4444', 'Фаза L')"><span class="dot" style="background:#ef4444"></span> Фаза L</button>
+    <button id="btn-wire-N" class="wire-btn" onclick="toggleWireMode('#3b82f6', 'Ноль N')"><span class="dot" style="background:#3b82f6"></span> Ноль N</button>
+    <button id="btn-wire-PE" class="wire-btn" onclick="toggleWireMode('#22c55e', 'Земля PE')"><span class="dot" style="background:#22c55e"></span> Земля PE</button>
+    <button class="wire-btn" onclick="undoWire()">↩ Провод</button>
+Щит: 2 ряда × 12 мод. (24M)
+Занято: 0 / 24
+
+
+
+
+Выбери модуль ниже и нажми на слот DIN-рейки
+
+
+
+
+Спецификация модулей
+📋 Копировать список
+Автоматический подсчёт оборудования для закупки в магазине.
+
+Модуль / Номинал	Ширина	Кол-во
+
+Маркировка на пластрон
+📋 Копировать текст
+Нажми на любой модуль на схеме, чтобы подписать группу (например: «Кухня розетки»).
+Настройка модуля
+Номинал / Маркировка
+Подпись потребителя (наклейка)
+Удалить
+Отмена
+Сохранить
+
+
+Параметры корпуса щита
+Количество DIN-реек (рядов)
+1 ряд
+2 ряда
+3 ряда
+4 ряда
+
+
+Модулей в одном ряду
+12 модулей
+18 модулей
+24 модуля
+
+
+
+Отмена
+Применить
+
+
+const CATALOG = [
+{ id: 'switch2p', name: 'Рубильник 2P', type: 'Вводной', rating: '63A', size: 2, kind: 'switch' },
+{ id: 'rkn', name: 'Реле напряж.', type: 'РКН', rating: '63A', size: 2, kind: 'relay' },
+{ id: 'rcd2p', name: 'УЗО 2P', type: '30mA AC', rating: '40A', size: 2, kind: 'rcd' },
+{ id: 'rcd4p', name: 'УЗО 4P (3ф)', type: '30mA A', rating: '40A', size: 4, kind: 'rcd' },
+{ id: 'dif1p', name: 'Дифавтомат', type: '30mA', rating: 'C16', size: 2, kind: 'rcd' },
+{ id: 'mcb1p16', name: 'Автомат 1P', type: 'Розетки', rating: 'C16', size: 1, kind: 'mcb' },
+{ id: 'mcb1p10', name: 'Автомат 1P', type: 'Свет', rating: 'B10', size: 1, kind: 'mcb' },
+{ id: 'mcb1p25', name: 'Автомат 1P', type: 'Плита/Сила', rating: 'C25', size: 1, kind: 'mcb' },
+{ id: 'mcb2p', name: 'Автомат 2P', type: 'Двухполюс.', rating: 'C16', size: 2, kind: 'mcb' },
+{ id: 'mcb3p', name: 'Автомат 3P', type: 'Трёхфазный', rating: 'C25', size: 3, kind: 'mcb' },
+{ id: 'cross', name: 'Кросс-модуль', type: '4×7 клемм', rating: '100A', size: 4, kind: 'bus' },
+{ id: 'bus', name: 'Шина N / PE', type: 'На DIN-рейку', rating: 'N / PE', size: 2, kind: 'bus' },
+{ id: 'meter', name: 'Счётчик 1ф', type: 'Меркурий', rating: '5-60A', size: 4, kind: 'relay' }
+];
+let state = {
+rows: 2,
+cols: 12,
+modules: [], // { uid, row, col, size, name, type, rating, label, kind }
+wires: []    // { from: {uid, pos}, to: {uid, pos}, color }
+};
+let pickedCatalog = CATALOG[5]; // Default 1P C16
+let editingUid = null;
+let wireMode = null; // { color, name }
+let pendingTerminal = null; // { uid, pos }
+function init() {
+const saved = localStorage.getItem('electroshield_v1');
+if (saved) {
+try { state = JSON.parse(saved); } catch(e) {}
+} else {
+loadTemplate(true);
+}
+renderCatalog();
+renderBoard();
+}
+function saveState() {
+localStorage.setItem('electroshield_v1', JSON.stringify(state));
+}
+function renderCatalog() {
+const list = document.getElementById('catalog-list');
+list.innerHTML = '';
+CATALOG.forEach(item => {
+const el = document.createElement('div');
+el.className = 'cat-item' + (pickedCatalog && pickedCatalog.id === item.id && !wireMode ? ' picked' : '');
+el.innerHTML = <div class="cat-title">${item.name}</div><div class="cat-sub">${item.rating} · ${item.size}M</div>;
+el.onclick = () => {
+wireMode = null;
+pendingTerminal = null;
+updateWireButtons();
+pickedCatalog = item;
+renderCatalog();
+document.getElementById('hint-text').textContent = Выбрано: ${item.name} (${item.size}M) — нажми на рейку;
+};
+list.appendChild(el);
+});
+}
+function renderBoard() {
+const container = document.getElementById('rails-container');
+container.innerHTML = '';
+const slotW = 36;
+let usedSlots = state.modules.reduce((acc, m) => acc + m.size, 0);
+const totalSlots = state.rows * state.cols;
+document.getElementById('board-info').textContent = Щит: ${state.rows} ряд. × ${state.cols} мод. (${totalSlots}M);
+document.getElementById('used-info').textContent = Занято: ${usedSlots} / ${totalSlots}M;
+for (let r = 0; r < state.rows; r++) {
+const rowDiv = document.createElement('div');
+rowDiv.className = 'din-row';
+const rowMods = state.modules.filter(m => m.row === r);
+const rowUsed = rowMods.reduce((a, b) => a + b.size, 0);
+rowDiv.innerHTML = <div class="din-label"><span>DIN-рейка #${r + 1}</span><span>${rowUsed}/${state.cols}M</span></div>;
+const rail = document.createElement('div');
+rail.className = 'din-rail';
+rail.style.width = (state.cols * slotW) + 'px';
+for (let c = 0; c < state.cols; c++) {
+const slot = document.createElement('div');
+slot.className = 'slot';
+slot.textContent = c + 1;
+slot.onclick = () => placeModule(r, c);
+rail.appendChild(slot);
+}
+rowMods.forEach(mod => {
+const modEl = document.createElement('div');
+modEl.className = 'module' + (editingUid === mod.uid ? ' selected' : '');
+modEl.style.left = (mod.col * slotW + 1) + 'px';
+modEl.style.width = (mod.size * slotW - 2) + 'px';
+const switchClass = mod.kind === 'rcd' ? 'mod-switch rcd' : (mod.kind === 'relay' ? 'mod-switch relay' : 'mod-switch');
+const switchText = mod.kind === 'relay' ? '230V' : '';
+// Top & bottom terminals
+let topTerms = '';
+let botTerms = '';
+for (let i = 0; i < mod.size; i++) {
+const tTopId = ${mod.uid}:top:${i};
+const tBotId = ${mod.uid}:bot:${i};
+const actTop = pendingTerminal === tTopId ? ' active-term' : '';
+const actBot = pendingTerminal === tBotId ? ' active-term' : '';
+topTerms += <div class="term${actTop}" data-term="${tTopId}" onclick="onTerminalClick(event, '${tTopId}')"></div>;
+botTerms += <div class="term${actBot}" data-term="${tBotId}" onclick="onTerminalClick(event, '${tBotId}')"></div>;
+}
+modEl.innerHTML = <div class="mod-terminals">${topTerms}</div> <div class="mod-body"> <div class="mod-brand">PRO</div> <div class="mod-rating">${mod.rating}</div> <div class="mod-type">${mod.type}</div> ${mod.kind !== 'bus' ?${switchText}: '<div style="font-size:9px;color:#0284c7;font-weight:bold;">N / PE</div>'} </div> <div class="mod-tag">${mod.label || mod.name}</div> <div class="mod-terminals">${botTerms}</div>;
+modEl.onclick = (e) => {
+if (e.target.classList.contains('term')) return;
+openModModal(mod.uid);
+};
+rail.appendChild(modEl);
+});
+rowDiv.appendChild(rail);
+container.appendChild(rowDiv);
+}
+requestAnimationFrame(drawWires);
+saveState();
+}
+function placeModule(row, col) {
+if (wireMode || !pickedCatalog) return;
+const size = pickedCatalog.size;
+if (col + size > state.cols) {
+alert(Не хватает места справа! Нужно ${size} слота.);
+return;
+}
+const overlap = state.modules.some(m => m.row === row && !(col + size <= m.col || col >= m.col + m.size));
+if (overlap) {
+alert('Эти слоты уже заняты другим модулем.');
+return;
+}
+state.modules.push({
+uid: 'm_' + Date.now() + Math.random().toString(36).slice(2, 6),
+row, col, size,
+name: pickedCatalog.name,
+type: pickedCatalog.type,
+rating: pickedCatalog.rating,
+kind: pickedCatalog.kind,
+label: ''
+});
+renderBoard();
+}
+function toggleWireMode(color, label) {
+if (wireMode && wireMode.color === color) {
+wireMode = null;
+pendingTerminal = null;
+document.getElementById('hint-text').textContent = 'Режим проводов выключен';
+} else {
+wireMode = { color, label };
+pendingTerminal = null;
+document.getElementById('hint-text').textContent = Провод (${label}): нажми на первую клемму, затем на вторую;
+}
+updateWireButtons();
+renderCatalog();
+renderBoard();
+}
+function updateWireButtons() {
+document.querySelectorAll('.wire-btn').forEach(b => b.classList.remove('active-tool'));
+if (!wireMode) return;
+if (wireMode.color === '#ef4444') document.getElementById('btn-wire-L').classList.add('active-tool');
+if (wireMode.color === '#3b82f6') document.getElementById('btn-wire-N').classList.add('active-tool');
+if (wireMode.color === '#22c55e') document.getElementById('btn-wire-PE').classList.add('active-tool');
+}
+function onTerminalClick(e, termId) {
+e.stopPropagation();
+if (!wireMode) {
+toggleWireMode('#ef4444', 'Фаза L');
+}
+if (!pendingTerminal) {
+pendingTerminal = termId;
+renderBoard();
+} else if (pendingTerminal === termId) {
+pendingTerminal = null;
+renderBoard();
+} else {
+state.wires.push({ from: pendingTerminal, to: termId, color: wireMode.color });
+pendingTerminal = null;
+renderBoard();
+}
+}
+function undoWire() {
+state.wires.pop();
+renderBoard();
+}
+function drawWires() {
+const svg = document.getElementById('wire-svg');
+const enc = document.getElementById('enclosure');
+if (!svg || !enc) return;
+const encRect = enc.getBoundingClientRect();
+svg.innerHTML = '';
+state.wires.forEach((w, idx) => {
+const el1 = document.querySelector([data-term="${w.from}"]);
+const el2 = document.querySelector([data-term="${w.to}"]);
+if (!el1 || !el2) return;
+const r1 = el1.getBoundingClientRect();
+const r2 = el2.getBoundingClientRect();
+const x1 = r1.left - encRect.left + r1.width / 2;
+const y1 = r1.top - encRect.top + r1.height / 2;
+const x2 = r2.left - encRect.left + r2.width / 2;
+const y2 = r2.top - encRect.top + r2.height / 2;
+const offset = ((idx % 4) - 1.5) * 4;
+const midY = (y1 + y2) / 2 + offset;
+const path = document.createElementNS('w3.org', 'path');
+const d = M ${x1} ${y1} L ${x1} ${midY} L ${x2} ${midY} L ${x2} ${y2};
+path.setAttribute('d', d);
+path.setAttribute('stroke', w.color);
+path.setAttribute('stroke-width', '3');
+path.setAttribute('fill', 'none');
+path.setAttribute('stroke-linecap', 'round');
+path.setAttribute('stroke-linejoin', 'round');
+svg.appendChild(path);
+});
+}
+function openModModal(uid) {
+editingUid = uid;
+const mod = state.modules.find(m => m.uid === uid);
+if (!mod) return;
+document.getElementById('edit-rating').value = mod.rating;
+document.getElementById('edit-label').value = mod.label || '';
+document.getElementById('mod-modal').classList.add('open');
+renderBoard();
+}
+function closeModModal() {
+editingUid = null;
+document.getElementById('mod-modal').classList.remove('open');
+renderBoard();
+}
+function saveModuleEdit() {
+const mod = state.modules.find(m => m.uid === editingUid);
+if (mod) {
+mod.rating = document.getElementById('edit-rating').value.trim() || mod.rating;
+mod.label = document.getElementById('edit-label').value.trim();
+}
+closeModModal();
+}
+function deleteSelectedModule() {
+state.wires = state.wires.filter(w => !w.from.startsWith(editingUid) && !w.to.startsWith(editingUid));
+state.modules = state.modules.filter(m => m.uid !== editingUid);
+closeModModal();
+}
+function openBoardModal() {
+document.getElementById('cfg-rows').value = state.rows;
+document.getElementById('cfg-cols').value = state.cols;
+document.getElementById('board-modal').classList.add('open');
+}
+function closeBoardModal() {
+document.getElementById('board-modal').classList.remove('open');
+}
+function applyBoardSettings() {
+state.rows = parseInt(document.getElementById('cfg-rows').value, 10);
+state.cols = parseInt(document.getElementById('cfg-cols').value, 10);
+state.modules = state.modules.filter(m => m.row < state.rows && (m.col + m.size) <= state.cols);
+closeBoardModal();
+renderBoard();
+}
+function clearBoard() {
+if (!confirm('Очистить весь щиток?')) return;
+state.modules = [];
+state.wires = [];
+renderBoard();
+}
+function loadTemplate(silent = false) {
+if (!silent && !confirm('Загрузить типовой шаблон щитка для 1-комнатной квартиры?')) return;
+state.rows = 2;
+state.cols = 12;
+state.wires = [];
+state.modules = [
+{ uid: 't1', row: 0, col: 0, size: 2, name: 'Рубильник 2P', type: 'Вводной', rating: '50A', kind: 'switch', label: 'Ввод общий' },
+{ uid: 't2', row: 0, col: 2, size: 2, name: 'Реле напряж.', type: 'РКН', rating: '63A', kind: 'relay', label: 'Защита 230В' },
+{ uid: 't3', row: 0, col: 4, size: 2, name: 'УЗО 2P', type: '30mA A', rating: '40A', kind: 'rcd', label: 'УЗО Мокрые зоны' },
+{ uid: 't4', row: 0, col: 6, size: 1, name: 'Автомат 1P', type: 'Стиралка', rating: 'C16', kind: 'mcb', label: 'Стиральная маш.' },
+{ uid: 't5', row: 0, col: 7, size: 1, name: 'Автомат 1P', type: 'Санузел', rating: 'C16', kind: 'mcb', label: 'Розетки ванная' },
+{ uid: 't6', row: 0, col: 10, size: 2, name: 'Шина N / PE', type: 'Шина', rating: 'N / PE', kind: 'bus', label: 'Шина N/PE' },
+{ uid: 't7', row: 1, col: 0, size: 2, name: 'УЗО 2P', type: '30mA AC', rating: '40A', kind: 'rcd', label: 'УЗО Комната/Кухня' },
+{ uid: 't8', row: 1, col: 2, size: 1, name: 'Автомат 1P', type: 'Кухня', rating: 'C16', kind: 'mcb', label: 'Розетки кухня' },
+{ uid: 't9', row: 1, col: 3, size: 1, name: 'Автомат 1P', type: 'Комната', rating: 'C16', kind: 'mcb', label: 'Розетки комната' },
+{ uid: 't10', row: 1, col: 4, size: 1, name: 'Автомат 1P', type: 'Свет', rating: 'B10', kind: 'mcb', label: 'Освещение' },
+{ uid: 't11', row: 1, col: 5, size: 1, name: 'Автомат 1P', type: 'Холод.', rating: 'C16', kind: 'mcb', label: 'Холодильник' }
+];
+state.wires = [
+{ from: 't1:bot:0', to: 't2:top:0', color: '#ef4444' },
+{ from: 't1:bot:1', to: 't2:top:1', color: '#3b82f6' },
+{ from: 't2:bot:0', to: 't3:top:0', color: '#ef4444' },
+{ from: 't2:bot:1', to: 't3:top:1', color: '#3b82f6' },
+{ from: 't3:bot:0', to: 't4:top:0', color: '#ef4444' },
+{ from: 't4:top:0', to: 't5:top:0', color: '#ef4444' }
+];
+if (!silent) renderBoard();
+}
+function switchTab(tabName, el) {
+document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+el.classList.add('active');
+document.getElementById('view-' + tabName).classList.add('active');
+if (tabName === 'bom') renderBOM();
+if (tabName === 'stickers') renderStickers();
+if (tabName === 'editor') requestAnimationFrame(drawWires);
+}
+function renderBOM() {
+const tbody = document.getElementById('bom-body');
+tbody.innerHTML = '';
+const map = {};
+state.modules.forEach(m => {
+const key = ${m.name} (${m.rating});
+if (!map[key]) map[key] = { name: key, size: m.size, count: 0 };
+map[key].count++;
+});
+const items = Object.values(map);
+if (items.length === 0) {
+tbody.innerHTML = 'Щит пуст';
+return;
+}
+items.forEach(it => {
+tbody.innerHTML += <tr><td>${it.name}</td><td>${it.size}M</td><td><b>${it.count} шт.</b></td></tr>;
+});
+}
+function copyBOM() {
+const map = {};
+state.modules.forEach(m => {
+const key = ${m.name} (${m.rating});
+map[key] = (map[key] || 0) + 1;
+});
+let text = Спецификация щита (${state.rows}x${state.cols}M):\n;
+Object.entries(map).forEach(([k, v], i) => { text += ${i + 1}. ${k} — ${v} шт.\n; });
+navigator.clipboard.writeText(text);
+alert('Список покупок скопирован в буфер обмена!');
+}
+function renderStickers() {
+const grid = document.getElementById('sticker-grid');
+grid.innerHTML = '';
+const sorted = [...state.modules].sort((a, b) => (a.row - b.row) || (a.col - b.col));
+sorted.forEach((m, idx) => {
+grid.innerHTML += <div class="sticker-card"> <div class="sticker-num">Ряд ${m.row + 1} · №${idx + 1}</div> <div class="sticker-name">${m.label || m.name}</div> <div class="sticker-val">${m.rating} (${m.size}M)</div> </div>;
+});
+}
+function copyStickers() {
+const sorted = [...state.modules].sort((a, b) => (a.row - b.row) || (a.col - b.col));
+let text = 'Наклейки на щит:\n';
+sorted.forEach((m, idx) => {
+text += Ряд ${m.row + 1} | №${idx + 1}: ${m.label || m.name} [${m.rating}]\n;
+});
+navigator.clipboard.writeText(text);
+alert('Текст наклеек скопирован!');
+}
+window.addEventListener('resize', drawWires);
+init();
